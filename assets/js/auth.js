@@ -1,6 +1,6 @@
 import { Clerk } from 'https://esm.sh/@clerk/clerk-js';
 
-const PUBLISHABLE_KEY = 'pk_live_Y2xlcmsuZmlyc3Rjb2RlLmluLnJzJA';
+const PUBLISHABLE_KEY = 'pk_test_bmV4dC1tb2NjYXNpbi0zNjEuY2xlcmsuYWNjb3VudHMuZGV2JA';
 
 // UI bundle uvijek učitavamo s Clerk accounts CDN-a, ne s custom domene
 // jer custom CNAME (clerk.firstcode.in.rs) ne servira npm bundles
