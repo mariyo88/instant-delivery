@@ -2,23 +2,10 @@ import { Clerk } from 'https://esm.sh/@clerk/clerk-js';
 
 const PUBLISHABLE_KEY = 'pk_live_Y2xlcmsuZmlyc3Rjb2RlLmluLnJzJA';
 
-// Deriviramo Clerk Frontend API domenu iz publishable keya
-const clerkDomain = atob(PUBLISHABLE_KEY.split('_')[2]).slice(0, -1);
-
-// Učitavamo @clerk/ui s Clerk CDN-a — ovaj bundle sadrži UI komponente
-await new Promise((resolve, reject) => {
-  const script = document.createElement('script');
-  script.src = `https://${clerkDomain}/npm/@clerk/ui@1/dist/ui.browser.js`;
-  script.async = true;
-  script.crossOrigin = 'anonymous';
-  script.onload = resolve;
-  script.onerror = () => reject(new Error('[auth] Nije moguće učitati @clerk/ui bundle'));
-  document.head.appendChild(script);
-});
-
+// UI bundle uvijek učitavamo s Clerk accounts CDN-a, ne s custom domene
+// jer custom CNAME (clerk.firstcode.in.rs) ne servira npm bundles
 const clerk = new Clerk(PUBLISHABLE_KEY);
 await clerk.load({
-  ui: { ClerkUI: window.__internal_ClerkUICtor },
   appearance: {
     variables: {
       colorPrimary: '#6E46F5',
