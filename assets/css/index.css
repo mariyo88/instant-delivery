@@ -2222,3 +2222,80 @@ html[data-theme="dark"] .navbar-brand img {
   height: 0;
   border: 0;
 }
+
+/* ===============================================
+   Clerk Auth
+   =============================================== */
+
+.clerk-auth {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* Sign In dugme — stil konzistentan s .guide-help */
+.clerk-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border: 1px solid var(--fc-border);
+  border-radius: 50%;
+  background: var(--fc-surface);
+  color: var(--fc-accent);
+  box-shadow: 0 0.15rem 0.55rem var(--fc-shadow-soft);
+  font: 600 0.75rem/1rem "Poppins", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.clerk-signin-btn span {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .clerk-signin-btn {
+    width: auto;
+    height: 2.15rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+  }
+
+  .clerk-signin-btn span {
+    display: inline;
+  }
+}
+
+.clerk-signin-btn i {
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.clerk-signin-btn:hover,
+.clerk-signin-btn:focus-visible {
+  background: var(--fc-gradient);
+  color: var(--fc-on-accent);
+  border-color: transparent;
+  box-shadow: 0 0.2rem 0.55rem var(--fc-border-composer);
+}
+
+.clerk-signin-btn:focus-visible {
+  outline: 2px solid var(--fc-accent);
+  outline-offset: 3px;
+}
+
+/* Clerk UserButton — poravnanje s ostatkom navbara */
+.clerk-auth .cl-userButtonBox,
+.clerk-auth .cl-userButtonTrigger {
+  display: flex !important;
+  align-items: center !important;
+}
+
+.clerk-auth .cl-userButtonAvatarBox {
+  width: 2.15rem !important;
+  height: 2.15rem !important;
+}
