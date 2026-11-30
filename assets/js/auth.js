@@ -3,23 +3,31 @@ import { Clerk } from 'https://esm.sh/@clerk/clerk-js';
 // TODO: zamijeniti s pk_live_ keyem kada Clerk SSL certifikat bude propagiran
 const PUBLISHABLE_KEY = 'pk_test_bmV4dC1tb2NjYXNpbi0zNjEuY2xlcmsuYWNjb3VudHMuZGV2JA';
 
-// Deriviramo Clerk Frontend API domenu iz publishable keya
+// Deriviramo Clerk Frontend API domenu iz publishable keya.
+// Za pk_test_: next-moccasin-361.clerk.accounts.dev (ima @clerk/ui bundle)
+// Za pk_live_: clerk.firstcode.in.rs (nema @clerk/ui bundle — koristimo fallback)
 const clerkDomain = atob(PUBLISHABLE_KEY.split('_')[2]).slice(0, -1);
 
-// Učitavamo @clerk/ui s Clerk CDN-a — sadrži UI komponente (modal, forme)
-await new Promise((resolve, reject) => {
-  const script = document.createElement('script');
-  script.src = `https://${clerkDomain}/npm/@clerk/ui@1/dist/ui.browser.js`;
-  script.async = true;
-  script.crossOrigin = 'anonymous';
-  script.onload = resolve;
-  script.onerror = () => reject(new Error('[auth] Nije moguće učitati @clerk/ui bundle'));
-  document.head.appendChild(script);
-});
+// Učitavamo @clerk/ui s Clerk CDN-a ako je dostupan (dev key),
+// inače clerk.load() sam učitava UI internalno (live key bez custom UI bundlea)
+try {
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `https://${clerkDomain}/npm/@clerk/ui@1/dist/ui.browser.js`;
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+} catch {
+  // UI bundle nije dostupan na ovoj domeni — Clerk će pokušati učitati UI internalno
+  console.warn('[auth] @clerk/ui bundle nije dostupan, nastavljamo bez njega');
+}
 
 const clerk = new Clerk(PUBLISHABLE_KEY);
 await clerk.load({
-  ui: { ClerkUI: window.__internal_ClerkUICtor },
+  ...(window.__internal_ClerkUICtor && { ui: { ClerkUI: window.__internal_ClerkUICtor } }),
   appearance: {
     variables: {
       colorPrimary: '#6E46F5',
