@@ -28,6 +28,7 @@ try {
 const clerk = new Clerk(PUBLISHABLE_KEY);
 await clerk.load({
   ...(window.__internal_ClerkUICtor && { ui: { ClerkUI: window.__internal_ClerkUICtor } }),
+  telemetry: false,
   appearance: {
     variables: {
       colorPrimary: '#6E46F5',
