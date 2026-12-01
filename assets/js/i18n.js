@@ -29,6 +29,7 @@ const STRINGS = {
     sampleLocal: "Molimo dostaviti za Anu Petrović, Knez Mihailova 12, 11000 Beograd. Telefon +381 64 123 4567.",
     sampleCod: "Pouzeće 3500 RSD za Marka Jovića, Bulevar kralja Aleksandra 72, 11000 Beograd. Telefon +381 63 111 2222. Tip pošiljke paket, naziv pošiljke Patike Nike.",
     sampleIntl: "Pošalji za John Smith, 221B Baker Street, London NW1 6XE, United Kingdom. Telefon +44 20 7946 0958.",
+    moreMenu: "Više opcija",
     guideJump: "Kako se koristi",
     guidePageTitle: "FirstCode | Uputstvo",
     guideKicker: "Uputstvo",
@@ -217,6 +218,7 @@ const STRINGS = {
     sampleLocal: "Please deliver to Ana Petrović, Knez Mihailova 12, 11000 Belgrade. Phone +381 64 123 4567.",
     sampleCod: "Cash on delivery 3500 RSD for Marko Jović, Bulevar kralja Aleksandra 72, 11000 Belgrade. Phone +381 63 111 2222. Shipment type package, shipment name Nike sneakers.",
     sampleIntl: "Send to John Smith, 221B Baker Street, London NW1 6XE, United Kingdom. Phone +44 20 7946 0958.",
+    moreMenu: "More options",
     guideJump: "How to use it",
     guidePageTitle: "FirstCode | Guide",
     guideKicker: "Guide",
@@ -586,6 +588,7 @@ function toggleTheme() {
 
 function initThemeToggle() {
   applyTheme(resolveTheme(getStoredThemePreference()));
+  initNavbarMenu();
   document.querySelectorAll(".theme-toggle").forEach((button) => {
     if (button.dataset.bound === "true") return;
     button.dataset.bound = "true";
@@ -649,6 +652,52 @@ function syncLanguageToggle(root) {
     const active = button.dataset.lang === lang;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function setNavbarMenuOpen(menu, open) {
+  if (!menu) return;
+  const toggle = menu.querySelector(".navbar-menu-toggle");
+  menu.classList.toggle("is-open", open);
+  if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function closeAllNavbarMenus(except) {
+  document.querySelectorAll(".navbar-menu.is-open").forEach((menu) => {
+    if (menu === except) return;
+    setNavbarMenuOpen(menu, false);
+  });
+}
+
+function initNavbarMenu() {
+  document.querySelectorAll(".navbar-menu").forEach((menu) => {
+    const toggle = menu.querySelector(".navbar-menu-toggle");
+    if (!toggle || toggle.dataset.bound === "true") return;
+    toggle.dataset.bound = "true";
+    toggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const willOpen = !menu.classList.contains("is-open");
+      closeAllNavbarMenus(menu);
+      setNavbarMenuOpen(menu, willOpen);
+    });
+  });
+
+  if (window.__firstcodeNavbarMenuBound) return;
+  window.__firstcodeNavbarMenuBound = true;
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".navbar-menu")) return;
+    closeAllNavbarMenus();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeAllNavbarMenus();
+  });
+
+  window.addEventListener("resize", () => {
+    if (window.matchMedia("(max-width: 575.98px)").matches) return;
+    closeAllNavbarMenus();
   });
 }
 
