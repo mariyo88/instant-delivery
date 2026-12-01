@@ -124,6 +124,19 @@ function iconLabel(icon, label) {
   return '<i class="fas ' + icon + '" aria-hidden="true"></i> ' + label;
 }
 
+function isSignedIn() {
+  return !!(window.FirstCodeAuth && window.FirstCodeAuth.isReady && window.FirstCodeAuth.isSignedIn);
+}
+
+function requireSignIn() {
+  if (isSignedIn()) return true;
+  if (window.FirstCodeAuth && typeof window.FirstCodeAuth.requireSignIn === "function") {
+    return window.FirstCodeAuth.requireSignIn();
+  }
+  alert(t("loginRequired"));
+  return false;
+}
+
 function refreshDynamicCopy() {
   document.querySelectorAll("[data-ui]").forEach((el) => {
     const ui = el.dataset.ui;
@@ -422,10 +435,13 @@ function createDeliveryCard(delivery, sourceText) {
   saveBtn.dataset.ui = saved ? "saved" : "save";
   saveBtn.innerHTML = iconLabel(saved ? "fa-check" : "fa-bookmark", t(saveBtn.dataset.ui));
   saveBtn.disabled = saved;
+  if (!saved && !isSignedIn()) saveBtn.title = t("loginRequired");
   saveBtn.addEventListener("click", () => {
-    saveDelivery(delivery, sourceText);
+    if (!requireSignIn()) return;
+    if (!saveDelivery(delivery, sourceText)) return;
     saveBtn.classList.add("is-saved");
     saveBtn.disabled = true;
+    saveBtn.title = "";
     saveBtn.dataset.ui = "saved";
     saveBtn.innerHTML = iconLabel("fa-check", t("saved"));
   });
@@ -460,9 +476,11 @@ function focusParsedAction(button) {
 }
 
 function saveDelivery(delivery, sourceText) {
+  if (!requireSignIn()) return false;
+
   if (isAlreadySaved(delivery)) {
     renderSavedList();
-    return;
+    return true;
   }
 
   const list = loadSaved();
@@ -476,6 +494,7 @@ function saveDelivery(delivery, sourceText) {
   selectedIds.add(id);
   currentPage = 1;
   persistSaved(list);
+  return true;
 }
 
 function removeSaved(id) {
@@ -701,9 +720,14 @@ function renderSavedList() {
     ? "(" + selectedCount + "/" + list.length + ")"
     : "(" + list.length + ")";
 
+  const signedIn = isSignedIn();
   printSavedBtn.disabled = selectedCount === 0 || busy;
+  printSavedBtn.title = signedIn || selectedCount === 0 ? "" : t("loginRequired");
   clearSavedBtn.disabled = list.length === 0 || busy;
   savedEmpty.classList.toggle("is-hidden", list.length > 0);
+  if (list.length === 0) {
+    savedEmpty.textContent = signedIn ? t("savedEmpty") : t("loginToUseList");
+  }
   updateSelectAllButton(list);
   updatePrintButtonLabel();
   updatePagination(list.length);
@@ -1124,6 +1148,8 @@ suggestions.addEventListener("click", (event) => {
 });
 
 printSavedBtn.addEventListener("click", async () => {
+  if (!requireSignIn()) return;
+
   const selected = getSelectedItems();
   if (!selected.length || busy) return;
 
@@ -1270,8 +1296,27 @@ function consumeInboundText() {
   if (text) submitText(text);
 }
 
+function bindAuthState() {
+  if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") {
+    window.FirstCodeAuth.onChange(() => {
+      renderSavedList();
+    });
+    return;
+  }
+  window.addEventListener("firstcode:auth-ready", () => {
+    if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") {
+      window.FirstCodeAuth.onChange(() => {
+        renderSavedList();
+      });
+    } else {
+      renderSavedList();
+    }
+  }, { once: true });
+}
+
 initThemeToggle();
 syncSettingsControls();
 syncSendButton();
 renderSavedList();
+bindAuthState();
 consumeInboundText();
