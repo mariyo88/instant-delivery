@@ -606,7 +606,8 @@ html[data-theme="dark"] {
     display: flex;
   }
 
-  .navbar-menu-panel .guide-help {
+  .navbar-menu-panel .guide-help,
+  .navbar-menu-panel .theme-toggle {
     width: auto;
     height: auto;
     min-height: 2.25rem;
@@ -619,7 +620,9 @@ html[data-theme="dark"] {
     grid-auto-columns: max-content;
   }
 
-  .navbar-menu-panel .guide-help-tip {
+  .navbar-menu-panel .guide-help-tip,
+  .navbar-menu-panel .theme-toggle-label {
+    display: inline;
     position: static;
     left: auto;
     right: auto;
@@ -653,8 +656,7 @@ html[data-theme="dark"] {
     gap: 0.35rem;
   }
 
-  .navbar-menu-toggle,
-  .theme-toggle {
+  .navbar-menu-toggle {
     width: 1.95rem;
     height: 1.95rem;
   }
@@ -1465,6 +1467,10 @@ body {
   box-shadow: 0 0.15rem 0.55rem var(--fc-shadow-soft);
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.theme-toggle-label {
+  display: none;
 }
 
 .theme-toggle:hover,
