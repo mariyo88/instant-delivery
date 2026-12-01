@@ -39,16 +39,65 @@ await clerk.load({
   }
 });
 
-const container = document.getElementById('clerk-auth');
-if (container) {
+function renderAuthControls() {
+  const container = document.getElementById('clerk-auth');
+  if (!container) return;
+
+  container.replaceChildren();
   if (clerk.isSignedIn) {
     clerk.mountUserButton(container);
-  } else {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'clerk-signin-btn';
-    btn.innerHTML = '<i class="fas fa-user" aria-hidden="true"></i><span>Prijavi se</span>';
-    btn.addEventListener('click', () => clerk.openSignIn());
-    container.appendChild(btn);
+    return;
   }
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'clerk-signin-btn';
+  btn.innerHTML = '<i class="fas fa-user" aria-hidden="true"></i><span>Prijavi se</span>';
+  btn.addEventListener('click', () => clerk.openSignIn());
+  container.appendChild(btn);
 }
+
+const authListeners = new Set();
+
+function notifyAuthListeners() {
+  const signedIn = !!clerk.isSignedIn;
+  authListeners.forEach((listener) => {
+    try {
+      listener(signedIn);
+    } catch (error) {
+      console.warn('[auth] listener failed', error);
+    }
+  });
+}
+
+window.FirstCodeAuth = {
+  get isReady() {
+    return true;
+  },
+  get isSignedIn() {
+    return !!clerk.isSignedIn;
+  },
+  openSignIn() {
+    clerk.openSignIn();
+  },
+  requireSignIn() {
+    if (clerk.isSignedIn) return true;
+    clerk.openSignIn();
+    return false;
+  },
+  onChange(listener) {
+    if (typeof listener !== 'function') return () => {};
+    authListeners.add(listener);
+    listener(!!clerk.isSignedIn);
+    return () => authListeners.delete(listener);
+  }
+};
+
+renderAuthControls();
+notifyAuthListeners();
+window.dispatchEvent(new CustomEvent('firstcode:auth-ready'));
+
+clerk.addListener(() => {
+  renderAuthControls();
+  notifyAuthListeners();
+});
