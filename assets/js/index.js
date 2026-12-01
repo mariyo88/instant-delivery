@@ -435,11 +435,13 @@ function createDeliveryCard(delivery, sourceText) {
   saveBtn.dataset.ui = saved ? "saved" : "save";
   saveBtn.innerHTML = iconLabel(saved ? "fa-check" : "fa-bookmark", t(saveBtn.dataset.ui));
   saveBtn.disabled = saved;
+  if (!saved && !isSignedIn()) saveBtn.title = t("loginRequired");
   saveBtn.addEventListener("click", () => {
     if (!requireSignIn()) return;
-    saveDelivery(delivery, sourceText);
+    if (!saveDelivery(delivery, sourceText)) return;
     saveBtn.classList.add("is-saved");
     saveBtn.disabled = true;
+    saveBtn.title = "";
     saveBtn.dataset.ui = "saved";
     saveBtn.innerHTML = iconLabel("fa-check", t("saved"));
   });
