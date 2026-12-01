@@ -41,14 +41,25 @@
         <div class="container navbar-bar">
           <a class="navbar-brand" href="index.html"><img src="assets/img/icons/Logo.png" height="35" alt="FirstCode logo" /></a>
           <div class="navbar-tools">
-            <a class="guide-help" href="settings.html" data-i18n-aria="settings" aria-label="Podešavanja">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" d="M4 8h9M17 8h3M4 16h3M11 16h9"/>
-                <circle cx="15.5" cy="8" r="2.15" fill="none" stroke="currentColor" stroke-width="1.8"/>
-                <circle cx="8.5" cy="16" r="2.15" fill="none" stroke="currentColor" stroke-width="1.8"/>
-              </svg>
-              <span class="guide-help-tip" data-i18n="settings">Podešavanja</span>
-            </a>
+            <div class="navbar-menu">
+              <button type="button" class="navbar-menu-toggle" aria-expanded="false" aria-controls="navbarMenuPanel" data-i18n-aria="moreMenu" aria-label="Više opcija">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="5.5" r="1.55" fill="currentColor"/>
+                  <circle cx="12" cy="12" r="1.55" fill="currentColor"/>
+                  <circle cx="12" cy="18.5" r="1.55" fill="currentColor"/>
+                </svg>
+              </button>
+              <div id="navbarMenuPanel" class="navbar-menu-panel">
+                <a class="guide-help" href="settings.html" data-i18n-aria="settings" aria-label="Podešavanja">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" d="M4 8h9M17 8h3M4 16h3M11 16h9"/>
+                    <circle cx="15.5" cy="8" r="2.15" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                    <circle cx="8.5" cy="16" r="2.15" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  </svg>
+                  <span class="guide-help-tip" data-i18n="settings">Podešavanja</span>
+                </a>
+              </div>
+            </div>
             <button type="button" class="theme-toggle" aria-pressed="false" aria-label="Uključi tamnu temu" title="Uključi tamnu temu">
               <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path fill="currentColor" d="M21 14.3A9.1 9.1 0 0 1 9.7 3a7.4 7.4 0 1 0 11.3 11.3z"/>
