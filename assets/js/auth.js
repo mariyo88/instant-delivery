@@ -93,11 +93,17 @@ window.FirstCodeAuth = {
   }
 };
 
+let lastSignedIn = !!clerk.isSignedIn;
+
 renderAuthControls();
 notifyAuthListeners();
 window.dispatchEvent(new CustomEvent('firstcode:auth-ready'));
 
 clerk.addListener(() => {
-  renderAuthControls();
+  const signedIn = !!clerk.isSignedIn;
+  if (signedIn !== lastSignedIn) {
+    lastSignedIn = signedIn;
+    renderAuthControls();
+  }
   notifyAuthListeners();
 });
