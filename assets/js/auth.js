@@ -1,15 +1,12 @@
 import { Clerk } from 'https://esm.sh/@clerk/clerk-js';
 
-// TODO: zamijeniti s pk_live_ keyem kada Clerk SSL certifikat bude propagiran
-const PUBLISHABLE_KEY = 'pk_test_bmV4dC1tb2NjYXNpbi0zNjEuY2xlcmsuYWNjb3VudHMuZGV2JA';
+const PUBLISHABLE_KEY = 'pk_live_Y2xlcmsuZmlyc3Rjb2RlLmluLnJzJA';
 
-// Deriviramo Clerk Frontend API domenu iz publishable keya.
-// Za pk_test_: next-moccasin-361.clerk.accounts.dev (ima @clerk/ui bundle)
-// Za pk_live_: clerk.firstcode.in.rs (nema @clerk/ui bundle — koristimo fallback)
+// Deriviramo Clerk Frontend API domenu iz publishable keya (clerk.firstcode.in.rs).
 const clerkDomain = atob(PUBLISHABLE_KEY.split('_')[2]).slice(0, -1);
 
-// Učitavamo @clerk/ui s Clerk CDN-a ako je dostupan (dev key),
-// inače clerk.load() sam učitava UI internalno (live key bez custom UI bundlea)
+// Učitavamo @clerk/ui s Clerk CDN-a ako je dostupan;
+// inače clerk.load() sam učitava UI internalno.
 try {
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
