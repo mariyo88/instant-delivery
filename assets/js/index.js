@@ -1,6 +1,7 @@
 const API_BASE = "https://instant-delivery-engine-cwbhusfcmq-ew.a.run.app";
 const EXTRACT_URL = API_BASE + "/api/delivery/extract";
 const PRINT_URL = API_BASE + "/api/print/delivery-labels";
+const DELIVERIES_URL = API_BASE + "/api/deliveries";
 const STORAGE_KEY = "firstcode.instantDeliveries";
 const SETTINGS_KEY = "firstcode.instantPrintSettings";
 const DEFAULT_SETTINGS = { format: "PREMIUM_A4_2x3", language: "sr" };
@@ -26,6 +27,13 @@ const savedNextPage = document.getElementById("savedNextPage");
 const selectedIds = new Set();
 const PAGE_SIZE = 6;
 let currentPage = 1;
+let savedDeliveries = [];
+let savedListRequest = 0;
+let savedListLoading = false;
+let savedListError = false;
+let authKnown = false;
+let activeSessionKey;
+let savedListPromise = Promise.resolve();
 const appLanguageToggle = document.getElementById("appLanguage");
 const editModal = document.getElementById("editModal");
 const editForm = document.getElementById("editForm");
@@ -196,6 +204,10 @@ function resizePrompt() {
 }
 
 function loadSaved() {
+  return savedDeliveries;
+}
+
+function readLegacyDeliveries() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const list = raw ? JSON.parse(raw) : [];
@@ -205,9 +217,159 @@ function loadSaved() {
   }
 }
 
-function persistSaved(list) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ""));
+}
+
+function deliveryForApi(delivery) {
+  const clean = {};
+  [
+    "fullName",
+    "phoneNumber",
+    "email",
+    "streetAddress",
+    "city",
+    "postalCode",
+    "country",
+    "payerType",
+    "shipmentType",
+    "shipmentName"
+  ].forEach((key) => {
+    if (!delivery || delivery[key] == null) return;
+    const value = String(delivery[key]).trim();
+    if (value) clean[key] = value;
+  });
+  if (delivery && delivery.codAmount != null && delivery.codAmount !== "") {
+    clean.codAmount = delivery.codAmount;
+  }
+  return clean;
+}
+
+function normalizeSaved(record) {
+  const delivery = record && record.delivery ? record.delivery : {};
+  return {
+    id: record.id,
+    savedAt: record.savedAt,
+    updatedAt: record.updatedAt || null,
+    delivery: {
+      fullName: delivery.fullName || "",
+      phoneNumber: delivery.phoneNumber || "",
+      email: delivery.email || "",
+      streetAddress: delivery.streetAddress || "",
+      city: delivery.city || "",
+      postalCode: delivery.postalCode || "",
+      country: delivery.country || "",
+      payerType: delivery.payerType || "",
+      codAmount: delivery.codAmount != null && delivery.codAmount !== "" ? delivery.codAmount : null,
+      shipmentType: delivery.shipmentType || "",
+      shipmentName: delivery.shipmentName || ""
+    }
+  };
+}
+
+async function getAccessToken() {
+  if (!window.FirstCodeAuth || typeof window.FirstCodeAuth.getToken !== "function") return null;
+  return window.FirstCodeAuth.getToken();
+}
+
+async function deliveriesRequest(path, options) {
+  const token = await getAccessToken();
+  if (!token) {
+    const error = new Error(t("loginRequired"));
+    error.status = 401;
+    throw error;
+  }
+  let response;
+  try {
+    response = await fetch(DELIVERIES_URL + path, {
+      method: options.method,
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer " + token,
+        ...(options.body ? { "Content-Type": "application/json" } : {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+  } catch (cause) {
+    const error = new Error(t("listRequestFailed"));
+    error.status = 0;
+    error.cause = cause;
+    throw error;
+  }
+  if (response.status === 204) return null;
+  if (!response.ok) {
+    const error = new Error(response.status === 401 ? t("loginRequired") : t("listRequestFailed"));
+    error.status = response.status;
+    throw error;
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+function recordForApi(item) {
+  const body = { delivery: deliveryForApi(item.delivery) };
+  if (isUuid(item.id)) body.id = item.id;
+  if (item.savedAt) body.savedAt = item.savedAt;
+  if (item.updatedAt) body.updatedAt = item.updatedAt;
+  return body;
+}
+
+async function importLegacyDeliveries() {
+  const local = readLegacyDeliveries();
+  if (!local.length) {
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
+  const remaining = [];
+  for (let i = 0; i < local.length; i++) {
+    const item = local[i];
+    if (!item || !item.delivery) continue;
+    try {
+      await deliveriesRequest("", { method: "POST", body: recordForApi(item) });
+    } catch (error) {
+      if (error.status === 400) continue;
+      remaining.push(...local.slice(i).filter((entry) => entry && entry.delivery));
+      break;
+    }
+  }
+  if (remaining.length === 0) localStorage.removeItem(STORAGE_KEY);
+  else localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+}
+
+async function refreshSavedFromServer(sessionKey) {
+  const requestId = ++savedListRequest;
+  selectedIds.clear();
+  currentPage = 1;
+  savedDeliveries = [];
+  savedListError = false;
+  savedListLoading = sessionKey != null;
   renderSavedList();
+
+  savedListPromise = (async () => {
+    if (sessionKey == null) return;
+    try {
+      await importLegacyDeliveries();
+      if (requestId !== savedListRequest) return;
+      const list = await deliveriesRequest("", { method: "GET" });
+      if (requestId !== savedListRequest) return;
+      if (!Array.isArray(list)) throw new Error(t("listLoadFailed"));
+      savedDeliveries = list.map(normalizeSaved);
+    } catch (error) {
+      if (requestId !== savedListRequest) return;
+      savedDeliveries = [];
+      savedListError = true;
+      console.warn("[deliveries] load failed", error);
+    }
+  })();
+
+  try {
+    await savedListPromise;
+  } finally {
+    if (requestId === savedListRequest) {
+      savedListLoading = false;
+      renderSavedList();
+    }
+  }
 }
 
 function deliveryKey(delivery) {
@@ -379,7 +541,7 @@ function metaItem(icon, text) {
   return li;
 }
 
-function createDeliveryCard(delivery, sourceText) {
+function createDeliveryCard(delivery) {
   const card = document.createElement("div");
   card.className = "delivery-card";
 
@@ -436,14 +598,23 @@ function createDeliveryCard(delivery, sourceText) {
   saveBtn.innerHTML = iconLabel(saved ? "fa-check" : "fa-bookmark", t(saveBtn.dataset.ui));
   saveBtn.disabled = saved;
   if (!saved && !isSignedIn()) saveBtn.title = t("loginRequired");
-  saveBtn.addEventListener("click", () => {
+  saveBtn.addEventListener("click", async () => {
     if (!requireSignIn()) return;
-    if (!saveDelivery(delivery, sourceText)) return;
-    saveBtn.classList.add("is-saved");
     saveBtn.disabled = true;
-    saveBtn.title = "";
-    saveBtn.dataset.ui = "saved";
-    saveBtn.innerHTML = iconLabel("fa-check", t("saved"));
+    try {
+      if (!await saveDelivery(delivery)) {
+        saveBtn.disabled = isAlreadySaved(delivery);
+        return;
+      }
+      saveBtn.classList.add("is-saved");
+      saveBtn.disabled = true;
+      saveBtn.title = "";
+      saveBtn.dataset.ui = "saved";
+      saveBtn.innerHTML = iconLabel("fa-check", t("saved"));
+    } catch (error) {
+      saveBtn.disabled = false;
+      alert(error.message || t("listRequestFailed"));
+    }
   });
 
   const printBtn = document.createElement("button");
@@ -475,31 +646,39 @@ function focusParsedAction(button) {
   }, 0);
 }
 
-function saveDelivery(delivery, sourceText) {
+async function saveDelivery(delivery) {
   if (!requireSignIn()) return false;
-
+  await savedListPromise;
   if (isAlreadySaved(delivery)) {
     renderSavedList();
     return true;
   }
 
-  const list = loadSaved();
-  const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random();
-  list.unshift({
-    id,
-    savedAt: new Date().toISOString(),
-    sourceText: sourceText || "",
-    delivery: delivery
-  });
-  selectedIds.add(id);
+  const id = (crypto.randomUUID && crypto.randomUUID()) || null;
+  const saved = normalizeSaved(await deliveriesRequest("", {
+    method: "POST",
+    body: recordForApi({
+      id: id,
+      savedAt: new Date().toISOString(),
+      delivery: delivery
+    })
+  }));
+  savedDeliveries = [saved, ...savedDeliveries.filter((item) => item.id !== saved.id)];
+  selectedIds.add(saved.id);
   currentPage = 1;
-  persistSaved(list);
+  renderSavedList();
   return true;
 }
 
-function removeSaved(id) {
+async function removeSaved(id) {
+  try {
+    await deliveriesRequest("/" + encodeURIComponent(id), { method: "DELETE" });
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
   selectedIds.delete(id);
-  persistSaved(loadSaved().filter((item) => item.id !== id));
+  savedDeliveries = savedDeliveries.filter((item) => item.id !== id);
+  renderSavedList();
 }
 
 function pruneSelection(list) {
@@ -630,11 +809,7 @@ function requestClearSaved() {
     titleKey: "deleteListTitle",
     messageKey: "deleteListMessage",
     confirmKey: "deleteAll",
-    onConfirm: () => {
-      selectedIds.clear();
-      currentPage = 1;
-      persistSaved([]);
-    }
+    onConfirm: () => clearSaved()
   });
 }
 
@@ -671,17 +846,33 @@ function readEditFormDelivery() {
   };
 }
 
-function updateSavedDelivery(id, delivery) {
-  const list = loadSaved();
-  const index = list.findIndex((item) => item.id === id);
+async function clearSaved() {
+  await deliveriesRequest("", { method: "DELETE" });
+  selectedIds.clear();
+  currentPage = 1;
+  savedDeliveries = [];
+  renderSavedList();
+}
+
+async function updateSavedDelivery(id, delivery) {
+  const index = savedDeliveries.findIndex((item) => item.id === id);
   if (index < 0) return false;
 
-  list[index] = {
-    ...list[index],
-    delivery,
-    updatedAt: new Date().toISOString()
-  };
-  persistSaved(list);
+  let updated;
+  try {
+    updated = await deliveriesRequest("/" + encodeURIComponent(id), {
+      method: "PUT",
+      body: { delivery: deliveryForApi(delivery) }
+    });
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    selectedIds.delete(id);
+    savedDeliveries = savedDeliveries.filter((item) => item.id !== id);
+    renderSavedList();
+    return false;
+  }
+  savedDeliveries[index] = normalizeSaved(updated);
+  renderSavedList();
   return true;
 }
 
@@ -721,12 +912,16 @@ function renderSavedList() {
     : "(" + list.length + ")";
 
   const signedIn = isSignedIn();
-  printSavedBtn.disabled = selectedCount === 0 || busy;
+  const waiting = !authKnown || savedListLoading;
+  printSavedBtn.disabled = selectedCount === 0 || busy || waiting;
   printSavedBtn.title = signedIn || selectedCount === 0 ? "" : t("loginRequired");
-  clearSavedBtn.disabled = list.length === 0 || busy;
+  clearSavedBtn.disabled = list.length === 0 || busy || waiting;
+  savedPanel.setAttribute("aria-busy", waiting ? "true" : "false");
   savedEmpty.classList.toggle("is-hidden", list.length > 0);
   if (list.length === 0) {
-    savedEmpty.textContent = signedIn ? t("savedEmpty") : t("loginToUseList");
+    if (waiting) savedEmpty.textContent = t("listLoading");
+    else if (savedListError) savedEmpty.textContent = t("listLoadFailed");
+    else savedEmpty.textContent = signedIn ? t("savedEmpty") : t("loginToUseList");
   }
   updateSelectAllButton(list);
   updatePrintButtonLabel();
@@ -1112,7 +1307,7 @@ async function submitText(text) {
   try {
     const delivery = await extractDelivery(value);
     fillMessageActions(userMessage.actions, value);
-    addMessage("assistant", createDeliveryCard(delivery, value));
+    addMessage("assistant", createDeliveryCard(delivery));
   } catch (error) {
     const network = error && error.message === "Failed to fetch";
     const message = network
@@ -1216,7 +1411,10 @@ confirmModal.addEventListener("click", (event) => {
 confirmOkBtn.addEventListener("click", () => {
   const action = confirmAction;
   closeConfirmModal();
-  if (action) action();
+  if (!action) return;
+  Promise.resolve(action()).catch((error) => {
+    alert((error && error.message) || t("listRequestFailed"));
+  });
 });
 
 pdfPreviewClose.addEventListener("click", closePdfPreview);
@@ -1253,17 +1451,20 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-editForm.addEventListener("submit", (event) => {
+editForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
     const id = editId.value;
     const delivery = readEditFormDelivery();
-    if (!updateSavedDelivery(id, delivery)) {
+    editSaveBtn.disabled = true;
+    if (!await updateSavedDelivery(id, delivery)) {
       throw new Error(t("notInList"));
     }
     closeEditModal();
   } catch (error) {
     alert(error.message || t("saveFailed"));
+  } finally {
+    editSaveBtn.disabled = false;
   }
 });
 
@@ -1271,8 +1472,10 @@ editPrintBtn.addEventListener("click", async () => {
   try {
     const delivery = readEditFormDelivery();
     const id = editId.value;
-    updateSavedDelivery(id, delivery);
     editPrintBtn.disabled = true;
+    if (!await updateSavedDelivery(id, delivery)) {
+      throw new Error(t("notInList"));
+    }
     await previewDeliveries([delivery], toNameFilename(delivery.fullName));
   } catch (error) {
     alert(error.message || t("printFailed"));
@@ -1297,18 +1500,31 @@ function consumeInboundText() {
 }
 
 function bindAuthState() {
-  if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") {
+  const listen = () => {
     window.FirstCodeAuth.onChange(() => {
-      renderSavedList();
+      authKnown = true;
+      const signedIn = isSignedIn();
+      const sessionId = typeof window.FirstCodeAuth.getSessionId === "function"
+        ? window.FirstCodeAuth.getSessionId()
+        : null;
+      const key = signedIn ? (sessionId || "signed-in") : null;
+      if (key === activeSessionKey) {
+        renderSavedList();
+        return;
+      }
+      activeSessionKey = key;
+      refreshSavedFromServer(key);
     });
+  };
+
+  if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") {
+    listen();
     return;
   }
   window.addEventListener("firstcode:auth-ready", () => {
-    if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") {
-      window.FirstCodeAuth.onChange(() => {
-        renderSavedList();
-      });
-    } else {
+    if (window.FirstCodeAuth && typeof window.FirstCodeAuth.onChange === "function") listen();
+    else {
+      authKnown = true;
       renderSavedList();
     }
   }, { once: true });
@@ -1319,4 +1535,9 @@ syncSettingsControls();
 syncSendButton();
 renderSavedList();
 bindAuthState();
+window.setTimeout(() => {
+  if (authKnown) return;
+  authKnown = true;
+  renderSavedList();
+}, 15000);
 consumeInboundText();

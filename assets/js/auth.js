@@ -82,6 +82,18 @@ window.FirstCodeAuth = {
     clerk.openSignIn();
     return false;
   },
+  async getToken() {
+    if (!clerk.isSignedIn || !clerk.session) return null;
+    try {
+      return await clerk.session.getToken();
+    } catch (error) {
+      console.warn('[auth] token failed', error);
+      return null;
+    }
+  },
+  getSessionId() {
+    return clerk.session ? clerk.session.id : null;
+  },
   onChange(listener) {
     if (typeof listener !== 'function') return () => {};
     authListeners.add(listener);
