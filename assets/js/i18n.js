@@ -100,6 +100,12 @@ const STRINGS = {
     offerBusiness1: "API za adresu i PDF",
     offerBusiness2: "Zajednička lista za tim",
     offerBusiness3: "Brendirane nalepnice",
+    buildPlanPageTitle: "FirstCode | Plan izgradnje",
+    buildPlanKicker: "Build plan",
+    buildPlanTitle: "Šta gradimo",
+    buildPlanLead: "Besplatan asistent je već tu. Pro i Posao su sledeći koraci, a ispod piše šta svaki od njih donosi.",
+    buildPlanNote: "Ovo je plan izgradnje. Redosled i sadržaj mogu se menjati dok se radi.",
+    buildPlanLink: "Plan izgradnje",
     footerTagline: "Nalepi poruku, izvuci adresu i odštampaj nalepnice.",
     footerProduct: "Asistent",
     footerNav: "Stranice",
@@ -292,6 +298,12 @@ const STRINGS = {
     offerBusiness1: "API for addresses and PDFs",
     offerBusiness2: "A shared list for the team",
     offerBusiness3: "Branded labels",
+    buildPlanPageTitle: "FirstCode | Build plan",
+    buildPlanKicker: "Build plan",
+    buildPlanTitle: "What we are building",
+    buildPlanLead: "The free assistant is already here. Pro and Business are the next steps; below is what each one brings.",
+    buildPlanNote: "This is the build plan. Order and scope can change as we work.",
+    buildPlanLink: "Build plan",
     footerTagline: "Paste a message, extract the address, and print labels.",
     footerProduct: "Assistant",
     footerNav: "Pages",
@@ -477,6 +489,54 @@ function renderFooterOffers(root) {
   });
 }
 
+function buildPlanCard(offer, index) {
+  const article = document.createElement("article");
+  article.className = "build-plan-card is-" + (offer.status === "current" ? "current" : "planned");
+  article.dataset.plan = offer.id;
+
+  const head = document.createElement("div");
+  head.className = "build-plan-card-head";
+
+  const step = document.createElement("span");
+  step.className = "build-plan-step";
+  step.textContent = String(index + 1).padStart(2, "0");
+  step.setAttribute("aria-hidden", "true");
+
+  const badge = document.createElement("span");
+  badge.className = "build-plan-badge";
+  badge.textContent = t(offer.status === "current" ? "offerCurrent" : "offerSoon");
+
+  head.append(step, badge);
+
+  const title = document.createElement("h2");
+  title.textContent = t(offer.nameKey);
+
+  const summary = document.createElement("p");
+  summary.className = "build-plan-summary";
+  summary.textContent = t(offer.summaryKey);
+
+  const price = document.createElement("p");
+  price.className = "build-plan-price";
+  price.textContent = t(offer.priceLabelKey);
+
+  const list = document.createElement("ul");
+  list.className = "build-plan-features";
+  offer.featureKeys.forEach((key) => {
+    const item = document.createElement("li");
+    item.textContent = t(key);
+    list.appendChild(item);
+  });
+
+  article.append(head, title, summary, price, list);
+  return article;
+}
+
+function renderBuildPlans(root) {
+  (root || document).querySelectorAll("[data-build-plans]").forEach((mount) => {
+    mount.replaceChildren.apply(mount, OFFERS.map(buildPlanCard));
+  });
+}
+
 function readI18nSettings() {
   try {
     const raw = localStorage.getItem(I18N_SETTINGS_KEY);
@@ -649,6 +709,7 @@ function applyI18n(root) {
   });
   document.documentElement.lang = getStoredLanguage();
   renderFooterOffers(scope);
+  renderBuildPlans(scope);
   syncThemeToggle(scope);
 }
 
