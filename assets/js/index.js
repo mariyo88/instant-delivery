@@ -24,7 +24,6 @@ const savedPagination = document.getElementById("savedPagination");
 const savedPageInfo = document.getElementById("savedPageInfo");
 const savedPrevPage = document.getElementById("savedPrevPage");
 const savedNextPage = document.getElementById("savedNextPage");
-const selectedIds = new Set();
 const PAGE_SIZE = 6;
 let currentPage = 1;
 let savedDeliveries = [];
@@ -251,6 +250,7 @@ function normalizeSaved(record) {
     id: record.id,
     savedAt: record.savedAt,
     updatedAt: record.updatedAt || null,
+    readyForPrint: record.readyForPrint === true,
     delivery: {
       fullName: delivery.fullName || "",
       phoneNumber: delivery.phoneNumber || "",
@@ -311,6 +311,7 @@ function recordForApi(item) {
   if (isUuid(item.id)) body.id = item.id;
   if (item.savedAt) body.savedAt = item.savedAt;
   if (item.updatedAt) body.updatedAt = item.updatedAt;
+  if (item.readyForPrint === true) body.readyForPrint = true;
   return body;
 }
 
@@ -338,7 +339,6 @@ async function importLegacyDeliveries() {
 
 async function refreshSavedFromServer(sessionKey) {
   const requestId = ++savedListRequest;
-  selectedIds.clear();
   currentPage = 1;
   savedDeliveries = [];
   savedListError = false;
@@ -660,11 +660,11 @@ async function saveDelivery(delivery) {
     body: recordForApi({
       id: id,
       savedAt: new Date().toISOString(),
+      readyForPrint: true,
       delivery: delivery
     })
   }));
   savedDeliveries = [saved, ...savedDeliveries.filter((item) => item.id !== saved.id)];
-  selectedIds.add(saved.id);
   currentPage = 1;
   renderSavedList();
   return true;
@@ -676,28 +676,47 @@ async function removeSaved(id) {
   } catch (error) {
     if (error.status !== 404) throw error;
   }
-  selectedIds.delete(id);
   savedDeliveries = savedDeliveries.filter((item) => item.id !== id);
   renderSavedList();
 }
 
-function pruneSelection(list) {
-  const valid = new Set(list.map((item) => item.id));
-  [...selectedIds].forEach((id) => {
-    if (!valid.has(id)) selectedIds.delete(id);
-  });
+function getReadyItems() {
+  return loadSaved().filter((item) => item.readyForPrint);
 }
 
-function getSelectedItems() {
-  return loadSaved().filter((item) => selectedIds.has(item.id));
+function applySavedList(list) {
+  if (!Array.isArray(list)) throw new Error(t("listRequestFailed"));
+  savedDeliveries = list.map(normalizeSaved);
+}
+
+function replaceSaved(updated) {
+  const next = normalizeSaved(updated);
+  const index = savedDeliveries.findIndex((item) => item.id === next.id);
+  if (index < 0) return next;
+  savedDeliveries[index] = next;
+  return next;
+}
+
+async function setReadyForPrint(id, readyForPrint) {
+  const updated = await deliveriesRequest("/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: { readyForPrint: readyForPrint }
+  });
+  replaceSaved(updated);
+}
+
+async function setReadyForPrintMany(ids, readyForPrint) {
+  const body = { readyForPrint: readyForPrint };
+  if (ids) body.ids = ids;
+  applySavedList(await deliveriesRequest("", { method: "PATCH", body: body }));
 }
 
 function updatePrintButtonLabel() {
-  const selectedCount = getSelectedItems().length;
+  const readyCount = getReadyItems().length;
   if (printingBatch) {
     printSavedBtn.innerHTML = iconLabel("fa-spinner fa-spin", t("printing"));
-  } else if (selectedCount > 0) {
-    printSavedBtn.innerHTML = iconLabel("fa-print", t("printCount", { count: selectedCount }));
+  } else if (readyCount > 0) {
+    printSavedBtn.innerHTML = iconLabel("fa-print", t("printCount", { count: readyCount }));
   } else {
     printSavedBtn.innerHTML = iconLabel("fa-print", t("print"));
   }
@@ -708,21 +727,41 @@ function updateSelectAllButton(list) {
   selectAllSavedBtn.classList.toggle("is-hidden", !hasItems);
   if (!hasItems) return;
 
-  const allSelected = list.every((item) => selectedIds.has(item.id));
-  selectAllSavedBtn.textContent = allSelected ? t("clearSelection") : t("selectAll");
+  const allReady = list.every((item) => item.readyForPrint);
+  selectAllSavedBtn.textContent = allReady ? t("clearReady") : t("markAllReady");
 }
 
-function toggleSelectAll() {
+async function toggleReadyForPrintAll() {
   const list = loadSaved();
-  if (!list.length) return;
+  if (!list.length || busy) return;
 
-  const allSelected = list.every((item) => selectedIds.has(item.id));
-  if (allSelected) {
-    selectedIds.clear();
-  } else {
-    list.forEach((item) => selectedIds.add(item.id));
-  }
+  const allReady = list.every((item) => item.readyForPrint);
+  busy = true;
   renderSavedList();
+  try {
+    await setReadyForPrintMany(null, !allReady);
+  } catch (error) {
+    alert(error.message || t("listRequestFailed"));
+  } finally {
+    busy = false;
+    renderSavedList();
+  }
+}
+
+async function toggleReadyForPrint(id) {
+  const item = findSaved(id);
+  if (!item || busy) return;
+
+  busy = true;
+  renderSavedList();
+  try {
+    await setReadyForPrint(id, !item.readyForPrint);
+  } catch (error) {
+    alert(error.message || t("listRequestFailed"));
+  } finally {
+    busy = false;
+    renderSavedList();
+  }
 }
 
 function findSaved(id) {
@@ -848,7 +887,6 @@ function readEditFormDelivery() {
 
 async function clearSaved() {
   await deliveriesRequest("", { method: "DELETE" });
-  selectedIds.clear();
   currentPage = 1;
   savedDeliveries = [];
   renderSavedList();
@@ -866,7 +904,6 @@ async function updateSavedDelivery(id, delivery) {
     });
   } catch (error) {
     if (error.status !== 404) throw error;
-    selectedIds.delete(id);
     savedDeliveries = savedDeliveries.filter((item) => item.id !== id);
     renderSavedList();
     return false;
@@ -903,19 +940,19 @@ function updatePagination(listLength) {
 
 function renderSavedList() {
   const list = loadSaved();
-  pruneSelection(list);
   clampCurrentPage(list.length);
 
-  const selectedCount = list.filter((item) => selectedIds.has(item.id)).length;
-  savedCount.textContent = selectedCount > 0
-    ? "(" + selectedCount + "/" + list.length + ")"
+  const readyCount = list.filter((item) => item.readyForPrint).length;
+  savedCount.textContent = readyCount > 0
+    ? "(" + readyCount + "/" + list.length + ")"
     : "(" + list.length + ")";
 
   const signedIn = isSignedIn();
   const waiting = !authKnown || savedListLoading;
-  printSavedBtn.disabled = selectedCount === 0 || busy || waiting;
-  printSavedBtn.title = signedIn || selectedCount === 0 ? "" : t("loginRequired");
+  printSavedBtn.disabled = readyCount === 0 || busy || waiting;
+  printSavedBtn.title = signedIn || readyCount === 0 ? "" : t("loginRequired");
   clearSavedBtn.disabled = list.length === 0 || busy || waiting;
+  selectAllSavedBtn.disabled = list.length === 0 || busy || waiting;
   savedPanel.setAttribute("aria-busy", waiting ? "true" : "false");
   savedEmpty.classList.toggle("is-hidden", list.length > 0);
   if (list.length === 0) {
@@ -929,7 +966,7 @@ function renderSavedList() {
   savedList.replaceChildren();
 
   getPageItems(list).forEach((item) => {
-    const selected = selectedIds.has(item.id);
+    const selected = item.readyForPrint === true;
     const row = document.createElement("div");
     row.className = "saved-item" + (selected ? " is-selected" : "");
     row.setAttribute("role", "button");
@@ -951,7 +988,18 @@ function renderSavedList() {
     title.textContent = item.delivery.fullName || t("unnamed");
     if (!item.delivery.fullName) title.dataset.ui = "unnamed";
 
-    body.append(title);
+    const heading = document.createElement("div");
+    heading.className = "saved-item-heading";
+    heading.append(title);
+
+    if (selected) {
+      const flag = document.createElement("span");
+      flag.className = "saved-item-flag";
+      flag.textContent = t("readyForPrint");
+      heading.append(flag);
+    }
+
+    body.append(heading);
 
     if (item.delivery.streetAddress) {
       const meta = document.createElement("p");
@@ -997,9 +1045,7 @@ function renderSavedList() {
     actions.append(edit, remove);
 
     row.addEventListener("click", () => {
-      if (selectedIds.has(item.id)) selectedIds.delete(item.id);
-      else selectedIds.add(item.id);
-      renderSavedList();
+      toggleReadyForPrint(item.id);
     });
 
     row.addEventListener("keydown", (event) => {
@@ -1353,7 +1399,7 @@ suggestions.addEventListener("click", (event) => {
 printSavedBtn.addEventListener("click", async () => {
   if (!requireSignIn()) return;
 
-  const selected = getSelectedItems();
+  const selected = getReadyItems();
   if (!selected.length || busy) return;
 
   busy = true;
@@ -1370,6 +1416,17 @@ printSavedBtn.addEventListener("click", async () => {
     );
   } catch (error) {
     alert(error.message || t("batchPrintFailed"));
+    busy = false;
+    printingBatch = false;
+    syncSendButton();
+    renderSavedList();
+    return;
+  }
+
+  try {
+    await setReadyForPrintMany(selected.map((item) => item.id), false);
+  } catch (error) {
+    alert(error.message || t("listRequestFailed"));
   } finally {
     busy = false;
     printingBatch = false;
@@ -1380,7 +1437,7 @@ printSavedBtn.addEventListener("click", async () => {
 
 clearSavedBtn.addEventListener("click", requestClearSaved);
 
-selectAllSavedBtn.addEventListener("click", toggleSelectAll);
+selectAllSavedBtn.addEventListener("click", toggleReadyForPrintAll);
 
 savedPrevPage.addEventListener("click", () => {
   if (currentPage <= 1) return;
@@ -1485,6 +1542,10 @@ editPrintBtn.addEventListener("click", async () => {
       throw new Error(t("notInList"));
     }
     await previewDeliveries([delivery], toNameFilename(delivery.fullName));
+    const printed = findSaved(id);
+    if (printed && printed.readyForPrint) {
+      await setReadyForPrint(id, false);
+    }
   } catch (error) {
     alert(error.message || t("printFailed"));
   } finally {

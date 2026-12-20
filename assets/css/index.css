@@ -891,6 +891,24 @@ html[data-theme="dark"] {
   border-color: var(--fc-accent);
 }
 
+.saved-item-flag {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: var(--fc-accent);
+  color: var(--fc-on-accent);
+  font: 600 0.62rem/1rem "Poppins", sans-serif;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.saved-select-all:disabled {
+  opacity: 0.45;
+  cursor: default;
+  text-decoration: none;
+}
+
 .saved-item-body {
   min-width: 0;
   flex: 1 1 auto;
@@ -1229,8 +1247,18 @@ body.pdf-preview-open {
   }
 }
 
+.saved-item-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  margin-bottom: 0.1rem;
+}
+
 .saved-item-title {
-  margin: 0 0 0.1rem;
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
   color: var(--fc-heading);
   font: 600 0.82rem/1.15rem "Poppins", sans-serif;
   overflow: hidden;
