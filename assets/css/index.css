@@ -894,15 +894,12 @@ html[data-theme="dark"] {
 .saved-item-flag {
   display: inline-block;
   flex: 0 0 auto;
-  max-width: 46%;
   padding: 0.08rem 0.4rem;
   border-radius: 999px;
   background: var(--fc-accent);
   color: var(--fc-on-accent);
   font: 600 0.62rem/1rem "Poppins", sans-serif;
   letter-spacing: 0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
