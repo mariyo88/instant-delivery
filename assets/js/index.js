@@ -951,13 +951,21 @@ function renderSavedList() {
     title.textContent = item.delivery.fullName || t("unnamed");
     if (!item.delivery.fullName) title.dataset.ui = "unnamed";
 
-    const meta = document.createElement("p");
-    meta.className = "saved-item-meta";
-    meta.textContent = [item.delivery.streetAddress, item.delivery.phoneNumber]
-      .filter(Boolean)
-      .join(" · ");
+    body.append(title);
 
-    body.append(title, meta);
+    if (item.delivery.streetAddress) {
+      const meta = document.createElement("p");
+      meta.className = "saved-item-meta";
+      meta.textContent = item.delivery.streetAddress;
+      body.append(meta);
+    }
+
+    if (item.delivery.phoneNumber) {
+      const phone = document.createElement("p");
+      phone.className = "saved-item-phone";
+      phone.textContent = item.delivery.phoneNumber;
+      body.append(phone);
+    }
 
     const actions = document.createElement("div");
     actions.className = "saved-item-actions";
